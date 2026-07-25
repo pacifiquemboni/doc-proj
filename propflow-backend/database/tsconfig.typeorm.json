@@ -1,0 +1,10 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "module": "commonjs",
+    "moduleResolution": "node",
+    "resolvePackageJsonExports": false,
+    "outDir": "../dist-typeorm"
+  },
+  "include": ["../database/**/*.ts", "../src/**/*.ts"]
+}

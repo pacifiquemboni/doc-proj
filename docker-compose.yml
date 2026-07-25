@@ -1,0 +1,63 @@
+networks:
+  propflow-net:
+    driver: bridge
+  # Pre-existing Kafka + Redis from the rm-tracker-backend/infrastructure
+  # compose project (network name "infrastructure_default"). This must
+  # already be running (docker compose up -d in that project) before this
+  # stack is started — start it with `docker compose up -d` here otherwise.
+  infrastructure_default:
+    external: true
+
+services:
+  gateway:
+    build:
+      context: ./gateway
+    container_name: propflow-gateway
+    ports:
+      - '8080:8080'
+    environment:
+      PORT: 8080
+      PROPFLOW_BACKEND_URL: http://propflow-backend:4001
+      DOCSIGN_BACKEND_URL: http://doc-sign:8000
+    depends_on:
+      - propflow-backend
+      - doc-sign
+    networks:
+      - propflow-net
+
+  propflow-backend:
+    build:
+      context: ./propflow-backend
+    container_name: propflow-backend
+    env_file:
+      - ./propflow-backend/.env
+    environment:
+      DATABASE_URL: postgres://mac:atcpass@host.docker.internal:5432/prop-flow
+      KAFKA_BROKER_URL: kafka:9092
+      REDIS_URL: redis://redis:6379
+      DOCSIGN_BACKEND_URL: http://doc-sign:8000
+    ports:
+      - '4002:4001'
+    networks:
+      - propflow-net
+      - infrastructure_default
+    extra_hosts:
+      - 'host.docker.internal:host-gateway'
+
+  doc-sign:
+    build:
+      context: ./doc-sign
+    container_name: doc-sign
+    env_file:
+      - ./doc-sign/.env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://mac:atcpasscode@host.docker.internal:5432/docsign
+      KAFKA_BROKER_URL: kafka:9092
+      REDIS_URL: redis://redis:6379
+    ports:
+      - '8000:8000'
+    networks:
+      - propflow-net
+      - infrastructure_default
+    extra_hosts:
+      - 'host.docker.internal:host-gateway'

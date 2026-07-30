@@ -32,6 +32,7 @@ from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
+from app.core.kafka_producer import publish_session_completed
 from app.models.session import (
     AuditEvent,
     AuditEventType,
@@ -750,6 +751,15 @@ class SessionService:
                 )
             await db.commit()
             logger.info("Session completed: id=%s", session.id)
+
+            # Notify prop-backend so it can activate the lease this document
+            # belongs to. Best-effort: the session is already durably COMPLETED
+            # in our own database regardless of whether this publish succeeds.
+            await publish_session_completed(
+                document_id=str(session.document_id),
+                session_id=str(session.id),
+                completed_at=now.isoformat(),
+            )
 
     async def _activate_next_sequential(
         self,

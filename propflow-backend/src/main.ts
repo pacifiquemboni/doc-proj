@@ -1,12 +1,27 @@
 import { Logger, ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import { MicroserviceOptions, Transport } from '@nestjs/microservices';
 
 import { AppModule } from './app.module';
 
 async function bootstrap() {
   const logger = new Logger('Bootstrap');
   const app = await NestFactory.create(AppModule);
+
+  const kafkaBrokers = (process.env.KAFKA_BROKER_URL ?? 'localhost:9092').split(',');
+  app.connectMicroservice<MicroserviceOptions>({
+    transport: Transport.KAFKA,
+    options: {
+      client: {
+        clientId: 'propflow-backend',
+        brokers: kafkaBrokers,
+      },
+      consumer: {
+        groupId: 'propflow-backend-consumer',
+      },
+    },
+  });
 
   // CORS — open for all origins in development
   app.enableCors({
@@ -42,6 +57,8 @@ async function bootstrap() {
     },
   });
 
+  await app.startAllMicroservices();
+
   const port = process.env.PORT ?? 3000;
   await app.listen(port);
 
@@ -50,5 +67,6 @@ async function bootstrap() {
   logger.log(`Database : ${dbDisplay}`);
   logger.log(`App      : http://localhost:${port}/api/v1`);
   logger.log(`Swagger  : http://localhost:${port}/api/docs`);
+  logger.log(`Kafka    : ${kafkaBrokers.join(',')} (group propflow-backend-consumer)`);
 }
 void bootstrap();

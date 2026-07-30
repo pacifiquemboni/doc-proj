@@ -9,13 +9,16 @@ import { Lease } from '../leases/entities/lease.entity';
 import { DocumentsService } from './documents.service';
 import { DocumentsController } from './documents.controller';
 import { DocsignClientService } from './docsign-client.service';
+import { DocumentsKafkaController } from './kafka/documents-kafka.controller';
+import { LeasesModule } from '../leases/leases.module';
 
 @Module({
   imports: [
     TypeOrmModule.forFeature([PropertyDocument, Organization, Property, Unit, Lease]),
     JwtModule.register({}),
+    LeasesModule,
   ],
-  controllers: [DocumentsController],
+  controllers: [DocumentsController, DocumentsKafkaController],
   providers: [DocumentsService, DocsignClientService],
   exports: [DocumentsService],
 })

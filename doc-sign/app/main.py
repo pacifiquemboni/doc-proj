@@ -15,6 +15,7 @@ from app.api.pages import router as pages_router
 from app.api.users import router as users_router
 from app.core.config import settings
 from app.core.constants import THUMBNAILS_DIR
+from app.core.kafka_producer import shutdown_producer
 from app.database.base import Base
 from app.models import *  # noqa: F401, F403 — ensures all models register with Base.metadata
 
@@ -28,6 +29,11 @@ app = FastAPI(
     version="0.2.0",
     description="Commercial-grade document signing platform — Sprint 6",
 )
+
+
+@app.on_event("shutdown")
+async def _shutdown_kafka() -> None:
+    await shutdown_producer()
 
 
 # ── CORS (development) ────────────────────────────────────────────────────────

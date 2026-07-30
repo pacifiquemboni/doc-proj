@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { PropertyDocument } from './entities/document.entity';
@@ -9,10 +9,14 @@ import { Lease } from '../leases/entities/lease.entity';
 import { User } from '../users/entities/user.entity';
 import { UploadDocumentDto } from './dto/upload-document.dto';
 import { DocsignClientService } from './docsign-client.service';
-import { DocumentStatus } from '../common/enums';
+import { DocumentStatus, LeaseStatus } from '../common/enums';
+import { LeasesService } from '../leases/leases.service';
+import { SessionCompletedEvent } from './kafka/session-completed.event';
 
 @Injectable()
 export class DocumentsService {
+  private readonly logger = new Logger(DocumentsService.name);
+
   constructor(
     @InjectRepository(PropertyDocument)
     private readonly documentRepo: Repository<PropertyDocument>,
@@ -25,6 +29,7 @@ export class DocumentsService {
     @InjectRepository(Lease)
     private readonly leaseRepo: Repository<Lease>,
     private readonly docsignClient: DocsignClientService,
+    private readonly leasesService: LeasesService,
   ) {}
 
   async upload(
@@ -103,5 +108,49 @@ export class DocumentsService {
 
     document.leaseId = leaseId;
     return this.documentRepo.save(document);
+  }
+
+  /**
+   * Kafka consumer entrypoint — called when doc-sign reports that every
+   * recipient on a signing session has signed. Resolves which lease this
+   * document belongs to and activates it.
+   */
+  async handleSessionCompleted(event: SessionCompletedEvent): Promise<void> {
+    const document = await this.documentRepo.findOne({
+      where: { docSignId: event.documentId },
+    });
+    if (!document) {
+      this.logger.warn(
+        `No PropertyDocument found for doc-sign document ${event.documentId} — ignoring signing-completed event`,
+      );
+      return;
+    }
+
+    let leaseId = document.leaseId;
+
+    if (leaseId === null) {
+      if (document.unitId === null) {
+        this.logger.warn(
+          `Document ${document.id} has no leaseId and no unitId — cannot resolve which lease to activate`,
+        );
+        return;
+      }
+      const pendingLease = await this.leaseRepo.findOne({
+        where: { unitId: document.unitId, status: LeaseStatus.PENDING },
+        order: { createdAt: 'DESC' },
+      });
+      if (!pendingLease) {
+        this.logger.warn(
+          `No PENDING lease found for unit ${document.unitId} — cannot activate after signing`,
+        );
+        return;
+      }
+      document.leaseId = pendingLease.id;
+      await this.documentRepo.save(document);
+      leaseId = pendingLease.id;
+    }
+
+    await this.leasesService.activate(leaseId);
+    this.logger.log(`Lease ${leaseId} activated — document ${document.id} fully signed`);
   }
 }

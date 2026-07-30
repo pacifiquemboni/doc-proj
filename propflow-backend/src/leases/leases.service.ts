@@ -149,6 +149,26 @@ export class LeasesService {
     return this.leaseRepo.save(lease);
   }
 
+  /**
+   * Activates a lease once its document has been fully signed and occupies
+   * the unit. Idempotent — a lease already ACTIVE/TERMINATED is left alone.
+   */
+  async activate(leaseId: number): Promise<Lease> {
+    const lease = await this.leaseRepo.findOne({ where: { id: leaseId } });
+    if (!lease) throw new NotFoundException('Lease not found');
+    if (lease.status !== LeaseStatus.PENDING) return lease;
+
+    lease.status = LeaseStatus.ACTIVE;
+    const saved = await this.leaseRepo.save(lease);
+
+    const unit = await this.unitRepo.findOne({ where: { id: lease.unitId } });
+    if (unit && unit.status !== UnitStatus.OCCUPIED) {
+      unit.status = UnitStatus.OCCUPIED;
+      await this.unitRepo.save(unit);
+    }
+    return saved;
+  }
+
   async findExpiringLeases(orgId: number, withinDays: number): Promise<Lease[]> {
     const futureDate = new Date();
     futureDate.setDate(futureDate.getDate() + withinDays);

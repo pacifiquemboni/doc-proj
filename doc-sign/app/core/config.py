@@ -46,6 +46,10 @@ class Settings:
     # prop-backend, which owns the Organization/Property/Unit/User source of truth.
     INTERNAL_SERVICE_SECRET: str = os.getenv("INTERNAL_SERVICE_SECRET", "change-me-shared-secret")
 
+    # ── Kafka ─────────────────────────────────────────────────────────────────
+    KAFKA_BROKER_URL: str = os.getenv("KAFKA_BROKER_URL", "localhost:9092")
+    KAFKA_SESSION_COMPLETED_TOPIC: str = "docsign.session.completed"
+
     @property
     def max_upload_size_bytes(self) -> int:
         return self.MAX_UPLOAD_SIZE_MB * 1024 * 1024
